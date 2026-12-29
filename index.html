@@ -1,0 +1,45 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GRIDLOG</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px 'Plus Jakarta Sans',system-ui,sans-serif;background:#ECEDF7;color:#16161A}
+nav{position:fixed;inset:16px auto 16px 16px;width:200px;background:#fff;border-radius:20px;padding:16px;overflow:auto}
+main{margin-left:232px;padding:16px}button,input,select{font:inherit;border-radius:12px;min-height:44px;padding:8px 14px}
+button{border:0;background:#4451F2;color:#fff;cursor:pointer}nav button{display:block;width:100%;text-align:left;background:none;color:#16161A}nav button.on{background:#4451F2;color:#fff}
+input,select{width:100%;border:1px solid #D9DAE3}.g{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:16px}
+.c{background:#fff;border-radius:20px;padding:20px;box-shadow:0 2px 8px #0000000f}.c.b{background:#4451F2;color:#fff}.c b{display:block;font-size:30px}
+.t{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid #ECEDF7;text-align:left}
+dialog{border:0;border-radius:20px;width:min(480px,94vw)}label{display:block;margin-bottom:10px}#msg{position:fixed;right:16px;top:16px;background:#16161A;color:#fff;padding:12px;border-radius:12px;z-index:9}#msg:empty{display:none}
+@media(max-width:720px){nav{inset:auto 0 0;width:auto;display:flex;border-radius:0;padding:6px;z-index:2}nav button{white-space:nowrap}main{margin:0;padding:12px 12px 80px}}
+</style></head><body><div id="msg" role="status"></div><div id="app"></div><dialog id="dlg"></dialog>
+<script src="config.js"></script><script>
+let T=sessionStorage.t,R=sessionStorage.r,D=null,page='Dashboard';
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const msg=m=>{$('#msg').textContent=m;setTimeout(()=>$('#msg').textContent='',4000)};
+async function api(o){const r=await(await fetch(API_URL,{method:'POST',body:JSON.stringify({...o,token:T})})).json();if(!r.ok){if(r.error==='SESI')keluar();throw Error(r.error)}return r.data}
+function keluar(){sessionStorage.clear();T=null;D=null;login()}
+function login(){$('#app').innerHTML='<form class="c" style="max-width:360px;margin:12vh auto" id="f"><h1>GRIDLOG</h1><label>Username<input name="u" required></label><label>Sandi<input name="p" type="password" required></label><button>Masuk</button></form>';
+$('#f').onsubmit=async e=>{e.preventDefault();const f=e.target;try{msg('Memeriksa…');const d=await api({action:'login',username:f.u.value,sandi:f.p.value});T=sessionStorage.t=d.token;R=sessionStorage.r=d.peran;muat()}catch(x){msg(x.message)}}}
+async function muat(){if(!D)$('#app').innerHTML='<main>Memuat data…</main>';try{D=await api({action:'all'});render()}catch(x){msg(x.message)}}
+const skor=r=>{let p=r.pencapaianManual!==''?r.pencapaianManual/100:r.polaritas==='Negatif'?2-r.realisasi/r.target:r.realisasi/r.target;return Math.max(0,Math.min(1.1,p||0))};
+const periodeKey=(f,d)=>{if(!d)return'';const x=new Date(d+'T12:00');if(f==='Harian')return d;if(f==='Bulanan')return d.slice(0,7);if(f==='Mingguan'){x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toDateString()}return'x'};
+const today=()=>new Date().toLocaleDateString('sv');
+const done=t=>t.selesaiPada&&periodeKey(t.frekuensi,t.selesaiPada)===periodeKey(t.frekuensi,today());
+const card=(l,v,c='')=>`<div class="c ${c}">${l}<b>${v}</b></div>`;
+function dash(){const d=D.data,late=(d.Proyek||[]).filter(p=>{const k=(d.KurvaS||[]).filter(k=>k.proyek===p.nama&&k.actual!=='').sort((a,b)=>a.periode.localeCompare(b.periode)).pop();return k&&k.actual-k.plan<-5}).length;
+const last=(d.Indikator||[]).map(r=>String(r.periode)).sort().pop();const nko=(d.Indikator||[]).filter(r=>String(r.periode)===last).reduce((s,r)=>s+skor(r)*r.bobot,0);
+return'<div class="g">'+card('Proyek aktif',(d.Proyek||[]).filter(p=>p.status==='Aktif').length,'b')+card('Proyek terlambat',late)+card('Prognosa NKO '+esc(last||''),nko.toFixed(2))+(d.Tugas?card('Tugas belum selesai',d.Tugas.filter(t=>!done(t)).length):'')+'</div><p>Prognosa, bukan nilai resmi. Nilai resmi ditetapkan Kantor Induk.</p>'}
+function tabel(n){const cs=D.schema[n].split(',').map(c=>c.split(':')[0]),own=R==='owner';
+return`<div class="g" style="display:flex"><input id="cari" placeholder="Cari…" aria-label="Cari">${own?'<button onclick="form()">Tambah</button>':''}</div><div class="c t"><table><tr>${n==='Tugas'?'<th>Selesai</th>':''}${cs.map(c=>`<th>${c}</th>`).join('')}<th></th></tr>${D.data[n].map(r=>`<tr class="r">${n==='Tugas'?`<td><input type="checkbox" aria-label="Selesai" ${done(r)?'checked':''} onchange="cek('${esc(r.id)}',this.checked)"></td>`:''}${cs.map(c=>`<td>${String(r[c]).startsWith('https://')?`<a href="${esc(r[c])}" target="_blank" rel="noopener">Buka</a>`:esc(r[c])}</td>`).join('')}<td>${own?`<button onclick="form('${esc(r.id)}')">Ubah</button>`:''}</td></tr>`).join('')||'<tr><td colspan="20">Belum ada data.</td></tr>'}</table></div>`}
+function render(){const pages=['Dashboard',...Object.keys(D.data)];$('#app').innerHTML=`<nav>${pages.map(p=>`<button class="${p===page?'on':''}" onclick="page='${p}';render()">${p}</button>`).join('')}<button onclick="keluar()">Keluar</button></nav><main><h1>${page}</h1>${page==='Dashboard'?dash():tabel(page)}</main>`;
+const c=$('#cari');if(c)c.oninput=()=>document.querySelectorAll('.r').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(c.value.toLowerCase()))}
+function form(id){const n=page,r=D.data[n].find(x=>x.id===id)||{},d=$('#dlg');
+d.innerHTML='<form>'+D.schema[n].split(',').map(c=>{const[k,t='']=c.split(':'),v=esc(r[k]);let i;
+if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx">';else if(t.includes('|'))i=`<select name="${k}">${t.split('|').map(o=>`<option ${o===r[k]?'selected':''}>${o}</option>`).join('')}</select>`;
+else if(k==='proyek')i=`<select name="proyek" required>${D.data.Proyek.map(p=>`<option ${p.nama===r[k]?'selected':''}>${esc(p.nama)}</option>`).join('')}</select>`;
+else i=`<input name="${k}" type="${t==='n'?'number':t==='d'?'date':'text'}" step="any" value="${v}">`;return`<label>${k}${i}</label>`}).join('')+'<button>Simpan</button> <button type="button" onclick="dlg.close()">Batal</button></form>';
+d.showModal();d.firstChild.onsubmit=async e=>{e.preventDefault();const row={id:r.id};let file;const b=e.submitter;
+for(const el of e.target.elements){if(el.name==='_f'){const f=el.files[0];if(f){if(f.size>2e7)return msg('Berkas maks 20 MB');file={name:f.name,type:f.type,data:await new Promise(ok=>{const x=new FileReader();x.onload=()=>ok(x.result.split(',')[1]);x.readAsDataURL(f)})}}}else if(el.name)row[el.name]=el.value}
+b.disabled=true;b.textContent='Menyimpan…';try{const o=await api({action:'save',sheet:n,row,file});const a=D.data[n],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;d.close();render()}catch(x){msg(x.message);b.disabled=false;b.textContent='Simpan'}}}
+async function cek(id,v){const t=D.data.Tugas.find(x=>x.id===id),lama=t.selesaiPada;t.selesaiPada=v?today():'';try{await api({action:'save',sheet:'Tugas',row:{id,selesaiPada:t.selesaiPada}})}catch(x){t.selesaiPada=lama;render();msg(x.message)}}
+T?muat():login();
+</script></body></html>

@@ -8,7 +8,7 @@ button{border:0;background:#4451F2;color:#fff;cursor:pointer}nav button{display:
 input,select{width:100%;border:1px solid #D9DAE3}.g{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:16px}
 .c{background:#fff;border-radius:20px;padding:20px;box-shadow:0 2px 8px #0000000f}.c.b{background:#4451F2;color:#fff}.c b{display:block;font-size:30px}
 .t{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid #ECEDF7;text-align:left}
-dialog{border:0;border-radius:20px;width:min(480px,94vw)}label{display:block;margin-bottom:10px}#msg{position:fixed;right:16px;top:16px;background:#16161A;color:#fff;padding:12px;border-radius:12px;z-index:9}#msg:empty{display:none}
+dialog{border:0;border-radius:20px;width:min(480px,94vw)}label{display:block;margin-bottom:10px}#msg{position:fixed;right:16px;top:16px;background:#16161A;color:#fff;padding:12px;border-radius:12px;z-index:9}#msg:empty{display:none}[hidden]{display:none!important}
 @media(max-width:720px){nav{inset:auto 0 0;width:auto;display:flex;border-radius:0;padding:6px;z-index:2}nav button{white-space:nowrap}main{margin:0;padding:12px 12px 80px}}
 </style></head><body><div id="msg" role="status"></div><div id="app"></div><dialog id="dlg"></dialog>
 <script src="config.js"></script><script>
@@ -20,26 +20,55 @@ function keluar(){sessionStorage.clear();T=null;D=null;login()}
 function login(){$('#app').innerHTML='<form class="c" style="max-width:360px;margin:12vh auto" id="f"><h1>GRIDLOG</h1><label>Username<input name="u" required></label><label>Sandi<input name="p" type="password" required></label><button>Masuk</button></form>';
 $('#f').onsubmit=async e=>{e.preventDefault();const f=e.target;try{msg('Memeriksa…');const d=await api({action:'login',username:f.u.value,sandi:f.p.value});T=sessionStorage.t=d.token;R=sessionStorage.r=d.peran;muat()}catch(x){msg(x.message)}}}
 async function muat(){if(!D)$('#app').innerHTML='<main>Memuat data…</main>';try{D=await api({action:'all'});render()}catch(x){msg(x.message)}}
-const skor=r=>{let p=r.pencapaianManual!==''?r.pencapaianManual/100:r.polaritas==='Negatif'?2-r.realisasi/r.target:r.realisasi/r.target;return Math.max(0,Math.min(1.1,p||0))};
-const periodeKey=(f,d)=>{if(!d)return'';const x=new Date(d+'T12:00');if(f==='Harian')return d;if(f==='Bulanan')return d.slice(0,7);if(f==='Mingguan'){x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toDateString()}return'x'};
+const rows=n=>D.data[n]||[],num=v=>Number(v)||0,json=v=>{try{return JSON.parse(v)||[]}catch(e){return[]}};
+const amd=(p,f)=>rows('Amandemen').filter(a=>a.proyek===p&&a.perubahan===f).sort((a,b)=>a.ke-b.ke).pop();
+const kontrak=p=>rows('Kontrak').find(k=>k.proyek===p&&k.jenis==='Konstruksi'&&k.status!=='Terminasi')||{};
+const nilaiIDR=p=>{const a=amd(p,'Nominal'),k=kontrak(p);return num(a?a.nilaiBaru:k.nilai)+json(a?a.valasBaru:k.valas).reduce((s,x)=>s+num(x.v)*num(x.k),0)};
+const akhir=p=>rows('KurvaS').filter(k=>k.proyek===p&&k.actual!=='').sort((a,b)=>a.periode.localeCompare(b.periode)||a.amandemen-b.amandemen).pop();
+function konstruksi(){let t=0,w=0;rows('Proyek').filter(p=>p.status==='Ongoing').forEach(p=>{const k=akhir(p.nama),n=nilaiIDR(p.nama);if(k&&num(k.plan)&&n){t+=n*k.actual/k.plan*100;w+=n}});return w?t/w:0}
+const layak=kat=>rows('PerizinanPertanahan').filter(r=>r.kategori===kat&&(r.status==='Aktif'||r.status==='Ongoing'||(r.status==='Selesai'&&r.pernahAktif)));
+function realisasi(r){const total=k=>layak(k).reduce((s,x)=>s+num(x.realisasi),0);
+return r.sumber==='Konstruksi'?konstruksi():r.sumber==='Lahan'?total('Pembebasan Lahan'):r.sumber==='Perizinan'?total('Perizinan'):r.sumber==='Legal Aset'?total('Legal Aset'):r.sumber==='Serah Terima'?rows('Proyek').filter(p=>(p.status==='ST2'||p.status==='FAC')&&String(p.tglSerahTerima).slice(0,4)===String(r.periode).slice(0,4)).length:num(r.realisasi)}
+const batas=p=>Math.max(0,Math.min(1.1,p||0));
+function skor(r){if(r.pencapaianManual!=='')return batas(r.pencapaianManual/100);const x=realisasi(r),p=batas(r.polaritas==='Negatif'?2-x/r.target:x/r.target);
+return r.sumber==='Lahan'&&num(r.targetLokasi)?(p+batas(layak('Pembebasan Lahan').filter(i=>num(i.realisasi)>0).length/r.targetLokasi))/2:p}
 const today=()=>new Date().toLocaleDateString('sv');
-const done=t=>t.selesaiPada&&periodeKey(t.frekuensi,t.selesaiPada)===periodeKey(t.frekuensi,today());
+const awal=(f,d)=>{if(f==='Bulanan')return d.slice(0,7)+'-01';if(f==='Mingguan'){const x=new Date(d+'T12:00');x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toLocaleDateString('sv')}return d};
+const done=t=>!!t.selesaiPada;
+const tampil=(n,r)=>n!=='Tugas'||r.jenis!=='Berulang'||done(r)||awal(r.frekuensi,r.tenggat)<=awal(r.frekuensi,today());
+function periodeList(p,f){const k=kontrak(p),a=amd(p,'Waktu/EOT'),end=a?a.targetBaru:k.target,out=[];if(!k.tglEfektif||!end)return out;const x=new Date(k.tglEfektif+'T12:00');if(f==='Bulanan')x.setDate(1);
+while(out.length<600){const s=x.toLocaleDateString('sv');if(s>end)break;out.push(s);f==='Bulanan'?x.setMonth(x.getMonth()+1):x.setDate(x.getDate()+7)}return out}
 const card=(l,v,c='')=>`<div class="c ${c}">${l}<b>${v}</b></div>`;
-function dash(){const d=D.data,late=(d.Proyek||[]).filter(p=>{const k=(d.KurvaS||[]).filter(k=>k.proyek===p.nama&&k.actual!=='').sort((a,b)=>a.periode.localeCompare(b.periode)).pop();return k&&k.actual-k.plan<-5}).length;
+function dash(){const d=D.data,late=(d.Proyek||[]).filter(p=>{const k=akhir(p.nama);return k&&k.actual-k.plan<-5}).length;
 const last=(d.Indikator||[]).map(r=>String(r.periode)).sort().pop();const nko=(d.Indikator||[]).filter(r=>String(r.periode)===last).reduce((s,r)=>s+skor(r)*r.bobot,0);
-return'<div class="g">'+card('Proyek aktif',(d.Proyek||[]).filter(p=>p.status==='Aktif').length,'b')+card('Proyek terlambat',late)+card('Prognosa NKO '+esc(last||''),nko.toFixed(2))+(d.Tugas?card('Tugas belum selesai',d.Tugas.filter(t=>!done(t)).length):'')+'</div><p>Prognosa, bukan nilai resmi. Nilai resmi ditetapkan Kantor Induk.</p>'}
-function tabel(n){const cs=D.schema[n].split(',').map(c=>c.split(':')[0]),own=R==='owner';
-return`<div class="g" style="display:flex"><input id="cari" placeholder="Cari…" aria-label="Cari">${own?'<button onclick="bukaForm()">Tambah</button>':''}</div><div class="c t"><table><tr>${n==='Tugas'?'<th>Selesai</th>':''}${cs.map(c=>`<th>${c}</th>`).join('')}<th></th></tr>${D.data[n].map(r=>`<tr class="r">${n==='Tugas'?`<td><input type="checkbox" aria-label="Selesai" ${done(r)?'checked':''} onchange="cek('${esc(r.id)}',this.checked)"></td>`:''}${cs.map(c=>`<td>${String(r[c]).startsWith('https://')?`<a href="${esc(r[c])}" target="_blank" rel="noopener">Buka</a>`:esc(r[c])}</td>`).join('')}<td>${own?`<button onclick="bukaForm('${esc(r.id)}')">Ubah</button>`:''}</td></tr>`).join('')||'<tr><td colspan="20">Belum ada data.</td></tr>'}</table></div>`}
+return'<div class="g">'+card('Proyek aktif',(d.Proyek||[]).filter(p=>p.status==='Aktif'||p.status==='Ongoing').length,'b')+card('Proyek terlambat',late)+card('Prognosa NKO '+esc(last||''),nko.toFixed(2))+(d.Tugas?card('Tugas belum selesai',d.Tugas.filter(t=>!done(t)&&tampil('Tugas',t)).length):'')+'</div><p>Prognosa, bukan nilai resmi. Nilai resmi ditetapkan Kantor Induk.</p>'}
+function tabel(n){const cs=D.schema[n].split(',').map(c=>c.split(':')).filter(c=>c[1]!=='x').map(c=>c[0]),own=R==='owner';
+return`<div class="g" style="display:flex"><input id="cari" placeholder="Cari…" aria-label="Cari">${own?'<button onclick="bukaForm()">Tambah</button>':''}</div><div class="c t"><table><tr>${n==='Tugas'?'<th>Selesai</th>':''}${cs.map(c=>`<th>${c}</th>`).join('')}<th></th></tr>${D.data[n].filter(r=>tampil(n,r)).map(r=>`<tr class="r">${n==='Tugas'?`<td><input type="checkbox" aria-label="Selesai" ${done(r)?'checked':''} ${done(r)&&r.jenis==='Berulang'?'disabled':''} onchange="cek('${esc(r.id)}',this.checked)"></td>`:''}${cs.map(c=>`<td>${String(r[c]).startsWith('https://')?`<a href="${esc(r[c])}" target="_blank" rel="noopener">Buka</a>`:c==='valas'||c==='valasBaru'?esc(json(r[c]).map(x=>x.m+' '+x.v).join(', ')):c==='realisasi'&&n==='Indikator'?+realisasi(r).toFixed(2):esc(r[c])}</td>`).join('')}<td>${own?`<button onclick="bukaForm('${esc(r.id)}')">Ubah</button>`:''}</td></tr>`).join('')||'<tr><td colspan="20">Belum ada data.</td></tr>'}</table></div>`}
 function render(){const pages=['Dashboard',...Object.keys(D.data)];$('#app').innerHTML=`<nav>${pages.map(p=>`<button class="${p===page?'on':''}" onclick="page='${p}';render()">${p}</button>`).join('')}<button onclick="keluar()">Keluar</button></nav><main><h1>${page}</h1>${page==='Dashboard'?dash():tabel(page)}</main>`;
 const c=$('#cari');if(c)c.oninput=()=>document.querySelectorAll('.r').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(c.value.toLowerCase()))}
+const opsi=(a,v)=>a.map(o=>`<option ${String(o)===String(v)?'selected':''}>${esc(o)}</option>`).join('');
+const barisValas=(k,x={})=>`<div class="vl" data-k="${k}" style="display:flex;gap:6px;margin:4px 0"><input placeholder="Mata uang" aria-label="Mata uang" value="${esc(x.m)}"><input type="number" step="any" placeholder="Nilai" aria-label="Nilai" value="${esc(x.v)}"><input type="number" step="any" placeholder="Kurs ke IDR" aria-label="Kurs ke IDR" value="${esc(x.k)}"></div>`;
+function tambahValas(b){if(b.parentNode.querySelectorAll('.vl').length<3)b.insertAdjacentHTML('beforebegin',barisValas(b.dataset.k))}
+function sesuaikan(f){const v=n=>f.elements[n]?.value,set=(n,ok)=>{const w=f.querySelector(`[data-w="${n}"]`);if(w)w.hidden=!ok};
+if(page==='Amandemen'){const p=v('perubahan');set('nilaiBaru',p==='Nominal');set('valasBaru',p==='Nominal');set('targetBaru',p==='Waktu/EOT');set('keterangan',p==='Metode')}
+if(page==='Tugas')set('frekuensi',v('jenis')==='Berulang')}
+function isiPilihan(f){const p=f.elements.proyek?.value,k=f.elements.kontrak,s=f.elements.periode;
+if(k)k.innerHTML=opsi(rows('Kontrak').filter(x=>x.proyek===p).map(x=>x.nomor),k.value||k.dataset.v);
+if(s&&s.tagName==='SELECT'){const l=page==='KurvaS'?periodeList(p,f.elements.jenisPeriode.value):[...new Set(rows('KurvaS').filter(x=>x.proyek===p).map(x=>x.periode))].sort();s.innerHTML=opsi(l,s.value||s.dataset.v)}}
 function bukaForm(id){const n=page,r=D.data[n].find(x=>x.id===id)||{},d=$('#dlg');
-d.innerHTML='<form>'+D.schema[n].split(',').map(c=>{const[k,t='']=c.split(':'),v=esc(r[k]);let i;
-if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx">';else if(t.includes('|'))i=`<select name="${k}">${t.split('|').map(o=>`<option ${o===r[k]?'selected':''}>${o}</option>`).join('')}</select>`;
-else if(k==='proyek')i=`<select name="proyek" required>${D.data.Proyek.map(p=>`<option ${p.nama===r[k]?'selected':''}>${esc(p.nama)}</option>`).join('')}</select>`;
-else i=`<input name="${k}" type="${t==='n'?'number':t==='d'?'date':'text'}" step="any" value="${v}">`;return`<label>${k}${i}</label>`}).join('')+'<button>Simpan</button> <button type="button" onclick="dlg.close()">Batal</button></form>';
-d.showModal();d.firstChild.onsubmit=async e=>{e.preventDefault();const row={id:r.id};let file;const b=e.submitter;
-for(const el of e.target.elements){if(el.name==='_f'){const f=el.files[0];if(f){if(f.size>2e7)return msg('Berkas maks 20 MB');file={name:f.name,type:f.type,data:await new Promise(ok=>{const x=new FileReader();x.onload=()=>ok(x.result.split(',')[1]);x.readAsDataURL(f)})}}}else if(el.name)row[el.name]=el.value}
-b.disabled=true;b.textContent='Menyimpan…';try{const o=await api({action:'save',sheet:n,row,file});const a=D.data[n],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;d.close();render()}catch(x){msg(x.message);b.disabled=false;b.textContent='Simpan'}}}
-async function cek(id,v){const t=D.data.Tugas.find(x=>x.id===id),lama=t.selesaiPada;t.selesaiPada=v?today():'';try{await api({action:'save',sheet:'Tugas',row:{id,selesaiPada:t.selesaiPada}})}catch(x){t.selesaiPada=lama;render();msg(x.message)}}
+d.innerHTML='<form>'+D.schema[n].split(',').map(c=>{const[k,t='']=c.split(':'),v=esc(r[k]);let i;if(t==='x')return'';
+if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx">';
+else if(t==='v')return`<div data-w="${k}">Mata uang selain IDR${json(r[k]).map(x=>barisValas(k,x)).join('')}<button type="button" data-k="${k}" onclick="tambahValas(this)">+ Mata uang</button></div><br>`;
+else if(t.includes('|'))i=`<select name="${k}">${opsi(t.split('|'),r[k])}</select>`;
+else if(t==='p')i=`<select name="${k}" required>${opsi(rows('Proyek').map(p=>p.nama),r[k])}</select>`;
+else if(t==='k'||t==='s')i=`<select name="${k}" data-v="${v}" required></select>`;
+else i=`<input name="${k}" type="${t==='n'?'number':t==='d'?'date':'text'}" step="any" value="${v||(k==='mataUang'?'IDR':'')}">`;
+return`<label data-w="${k}">${k==='nilai'&&n==='Kontrak'?'nilai (IDR)':k}${i}</label>`}).join('')+'<button>Simpan</button> <button type="button" onclick="dlg.close()">Batal</button></form>';
+const f0=d.firstChild;f0.onchange=e=>{if(['proyek','jenisPeriode'].includes(e.target.name))isiPilihan(f0);sesuaikan(f0)};isiPilihan(f0);sesuaikan(f0);d.showModal();
+f0.onsubmit=async e=>{e.preventDefault();const row={id:r.id},f=e.target,b=e.submitter;let file;
+for(const el of f.elements){if(el.name==='_f'){const x=el.files[0];if(x){if(x.size>2e7)return msg('Berkas maks 20 MB');file={name:x.name,type:x.type,data:await new Promise(ok=>{const y=new FileReader();y.onload=()=>ok(y.result.split(',')[1]);y.readAsDataURL(x)})}}}else if(el.name)row[el.name]=el.value}
+for(const w of f.querySelectorAll('[data-k]:is(button)'))row[w.dataset.k]=JSON.stringify([...w.parentNode.querySelectorAll('.vl')].map(l=>{const[m,v,k]=[...l.children].map(i=>i.value);return{m,v,k}}).filter(x=>x.m&&x.v));
+b.disabled=true;b.textContent='Menyimpan…';try{const o=await api({action:'save',sheet:n,row,file});const a=D.data[n],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;d.close();render();if(n==='Tugas')muat()}catch(x){msg(x.message);b.disabled=false;b.textContent='Simpan'}}}
+async function cek(id,v){const t=D.data.Tugas.find(x=>x.id===id),lama=t.selesaiPada;t.selesaiPada=v?today():'';try{await api({action:'save',sheet:'Tugas',row:{id,selesaiPada:t.selesaiPada}});await muat()}catch(x){t.selesaiPada=lama;render();msg(x.message)}}
 T?muat():login();
 </script></body></html>

@@ -20,14 +20,17 @@ function skor(r){if(r.pencapaianManual!=='')return batas(r.pencapaianManual/100)
 return r.sumber==='Lahan'&&num(r.targetLokasi)?(p+batas(layak('Pembebasan Lahan').filter(i=>num(i.realisasi)>0).length/r.targetLokasi))/2:p}
 const today=()=>new Date().toLocaleDateString('sv');
 const awal=(f,d)=>{if(f==='Bulanan')return d.slice(0,7)+'-01';if(f==='Mingguan'){const x=new Date(d+'T12:00');x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toLocaleDateString('sv')}return d};
-const done=t=>!!t.selesaiPada;
-const tampil=(n,r)=>n!=='Tugas'||r.jenis!=='Berulang'||done(r)||awal(r.frekuensi,r.tenggat)<=awal(r.frekuensi,today());
+const HARI=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
+const done=t=>!!t.selesaiPada&&(t.jenis!=='Berulang'||awal(t.frekuensi,t.selesaiPada)===awal(t.frekuensi,today()));
+// tenggat pada periode berjalan
+const jatuh=t=>{if(t.jenis!=='Berulang')return t.tenggat;const n=today();if(t.frekuensi==='Harian')return n;if(t.frekuensi==='Mingguan'){const x=new Date(awal('Mingguan',n)+'T12:00');x.setDate(x.getDate()+Math.max(0,HARI.indexOf(t.hari)));return x.toLocaleDateString('sv')}const akhirBln=new Date(+n.slice(0,4),+n.slice(5,7),0).getDate();return n.slice(0,8)+String(Math.min(num(t.tanggal)||akhirBln,akhirBln)).padStart(2,'0')};
+const tampil=()=>true;
 function periodeList(p,f){const k=kontrak(p),a=amd(p,'Waktu/EOT'),end=a?a.targetBaru:k.target,out=[];if(!k.tglEfektif||!end)return out;const x=new Date(k.tglEfektif+'T12:00');if(f==='Bulanan')x.setDate(1);
 while(out.length<600){const s=x.toLocaleDateString('sv');if(s>end)break;out.push(s);f==='Bulanan'?x.setMonth(x.getMonth()+1):x.setDate(x.getDate()+7)}return out}
 const I={Dashboard:'M3 3h8v8H3zM13 3h8v5h-8zM13 12h8v9h-8zM3 15h8v6H3z',Proyek:'M3 7h6l2 2h10v11H3z',Indikator:'M4 18a9 9 0 1 1 16 0M12 14l4-4',Tugas:'M4 4h16v16H4zM8 12l3 3 5-6',ItemProgres:'M4 20V10M10 20V4M16 20v-7M2 20h20',x:'M6 3h9l4 4v14H6zM9 12h7M9 16h7'};
 const icon=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]||I.x}"/></svg>`;
 const NM={Indikator:'Kinerja',Tugas:'To-Do',KurvaS:'Kurva S',ItemProgres:'Progress',IsuLog:'Isu & Log',PerizinanPertanahan:'Perizinan & Pertanahan'},nama=p=>NM[p]||p;
-const LB={tglKontrak:'Tanggal kontrak',tglEfektif:'Tanggal efektif',tglSerahTerima:'Tanggal serah terima',target:'Target',valas:'Valas',nilaiBaru:'Nilai baru',valasBaru:'Valas baru',targetBaru:'Target baru',ke:'Amandemen ke',nilaiProgres:'Nilai progres (%)',tglDokumen:'Tanggal dokumen',nomorBAPP:'No. BAPP',tglBAPP:'Tanggal BAPP',paktaIntegritas:'Pakta integritas',tindakLanjut:'Tindak lanjut',tanggalSelesai:'Tanggal selesai',targetLokasi:'Target lokasi',pencapaianManual:'Capaian manual (%)',selesaiPada:'Selesai pada',mataUang:'Mata uang',jenisPeriode:'Jenis periode',sumberAnggaran:'Sumber anggaran'},lbl=k=>LB[k]||k[0].toUpperCase()+k.slice(1);
+const LB={tglKontrak:'Tanggal kontrak',tglEfektif:'Tanggal efektif',tglSerahTerima:'Tanggal serah terima',target:'Target',valas:'Valas',nilaiBaru:'Nilai baru',valasBaru:'Valas baru',targetBaru:'Target baru',ke:'Amandemen ke',nilaiProgres:'Nilai progres (%)',tglDokumen:'Tanggal dokumen',nomorBAPP:'No. BAPP',tglBAPP:'Tanggal BAPP',paktaIntegritas:'Pakta integritas',tindakLanjut:'Tindak lanjut',tanggalSelesai:'Tanggal selesai',hari:'Hari batas selesai',tanggal:'Batas tanggal',tenggat:'Tenggat',targetLokasi:'Target lokasi',pencapaianManual:'Capaian manual (%)',selesaiPada:'Selesai pada',mataUang:'Mata uang',jenisPeriode:'Jenis periode',sumberAnggaran:'Sumber anggaran'},lbl=k=>LB[k]||k[0].toUpperCase()+k.slice(1);
 const WARNA={ok:['Aktif','Selesai','Terbayar','Close','ST2','FAC'],warn:['Ongoing','Open','Pemeliharaan'],bad:['Terminasi','Masalah']};
 const pill=(v,c=Object.keys(WARNA).find(k=>WARNA[k].includes(v))||'')=>v===''?'':`<span class="pill ${c}">${esc(v)}</span>`;
 const stat=(l,v,sub,c='')=>`<div class="c ${c}"><span class="m">${l}</span><b class="n">${v}</b><span class="m">${sub}</span></div>`;

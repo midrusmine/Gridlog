@@ -89,4 +89,9 @@ const tampilkan=()=>{const q=($('#cari')?.value||'').toLowerCase(),m=all.filter(
 nav.innerHTML=`<span class="m">${m.length?p*10+1:0}–${Math.min(m.length,p*10+10)} dari ${m.length}</span>`;['‹',...Array.from({length:n},(_,i)=>i+1),'›'].forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.className=t===p+1?'':'off';b.onclick=()=>{p=t==='‹'?Math.max(0,p-1):t==='›'?Math.min(n-1,p+1):t-1;tampilkan()};nav.append(b)})};
 $('#cari')?.addEventListener('input',()=>{p=0;tampilkan()});tampilkan()})}
 const renderDasar=render;render=()=>{renderDasar();halaman()};
+// Tampilan angka: maksimal 4 angka di belakang koma (data tersimpan tidak diubah)
+const bulat4=t=>String(t).replace(/-?\d+\.\d{5,}(e-?\d+)?/g,m=>String(+Number(m).toFixed(4)));
+function rapikan(n){if(n.nodeType===3){const b=bulat4(n.nodeValue);if(b!==n.nodeValue)n.nodeValue=b;return}if(n.nodeType!==1)return;if(n.title){const b=bulat4(n.title);if(b!==n.title)n.title=b}n.childNodes.forEach(rapikan)}
+new MutationObserver(l=>l.forEach(m=>m.type==='characterData'?rapikan(m.target):m.addedNodes.forEach(rapikan))).observe(document.body,{childList:true,subtree:true,characterData:true});
+const isiBulat=isiLaporan;isiLaporan=()=>isiBulat().map(([t,h,b])=>[t,h,b.map(r=>r.map(x=>typeof x==='number'?+x.toFixed(4):x))]);
 T?muat():login();

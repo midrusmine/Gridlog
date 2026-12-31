@@ -90,7 +90,7 @@ if(k)k.innerHTML=opsi(rows('Kontrak').filter(x=>x.proyek===p).map(x=>x.nomor),k.
 if(s&&s.tagName==='SELECT'){const l=page==='KurvaS'?periodeList(p,f.elements.jenisPeriode.value):[...new Set(rows('KurvaS').filter(x=>x.proyek===p).map(x=>x.periode))].sort();s.innerHTML=opsi(l,s.value||s.dataset.v)}}
 function bukaForm(id){const n=page,r=D.data[n].find(x=>x.id===id)||{},d=$('#dlg');
 d.innerHTML='<form>'+D.schema[n].split(',').map(c=>{const[k,t='']=c.split(':'),v=esc(r[k]);let i;if(t==='x')return'';
-if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx">';
+if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx,.jpg,.jpeg,.png">';
 else if(t==='v')return`<div data-w="${k}">Mata uang selain IDR${json(r[k]).map(x=>barisValas(k,x)).join('')}<button type="button" data-k="${k}" onclick="tambahValas(this)">+ Mata uang</button></div><br>`;
 else if(t.includes('|'))i=`<select name="${k}">${opsi(t.split('|'),r[k])}</select>`;
 else if(t==='p')i=`<select name="${k}" required>${opsi(rows('Proyek').map(p=>p.nama),r[k])}</select>`;

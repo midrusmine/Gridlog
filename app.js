@@ -248,4 +248,11 @@ return`<div class="c nko"><div class="kepala"><div><h3>Prognosa NKO</h3><span cl
 <div><b class="angka">${id1(nko,2)}</b><span class="m">${baik} dari ${ind.length}<br>indikator Baik</span><span class="pill ${d===null?'':d>=0?'ok':'bad'}">${d===null?'Data '+blnLalu+' belum ada':(d>=0?'+':'')+id1(d,2)+' vs '+blnLalu}</span></div></div>
 <div class="daftar">${empat.map((r,i)=>{const x=status(skor(r));return`<div><i class="titik" style="background:${warna[i]}"></i><span class="nm" title="${esc(r.nama)}">${esc(r.nama)}</span><b>${id1(skor(r)*100)}%</b>${pill(x[0],x[1])}</div>`}).join('')}</div>
 <p class="m kaki">Data per ${now.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})} · Nilai resmi ditetapkan Kantor Induk</p></div>`}
+// Hapus data dari dalam formulir Ubah
+const formDasar=bukaForm;bukaForm=function(id){formDasar(id);if(!id||R!=='owner')return;const sheet=page,b=document.createElement('button');b.type='button';b.textContent='Hapus data';b.style.cssText='background:#D92D20;margin-left:8px';
+b.onclick=async()=>{if(!confirm('Hapus data ini? Berkas lampiran di Drive tidak ikut terhapus.'))return;b.disabled=true;try{await api({action:'hapus',sheet,id});$('#dlg').close();D.data[sheet]=D.data[sheet].filter(r=>r.id!==id);render();muat()}catch(e){msg(e.message);b.disabled=false}};$('#dlg form').append(b)};
+// Riwayat perubahan
+const aturRiwayat=pengaturan;pengaturan=()=>aturRiwayat()+(R!=='owner'?'':`<div class="c t"><h3>Riwayat Perubahan</h3><button onclick="muatRiwayat(this)">Tampilkan 200 terakhir</button><div id="riwayat"></div></div>`);
+async function muatRiwayat(b){b.disabled=true;try{const l=await api({action:'riwayat'});$('#riwayat').innerHTML='<table><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Bagian</th><th>Data</th></tr>'+l.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')+'</table>'}catch(e){msg(e.message)}b.disabled=false}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 T?muat():login();

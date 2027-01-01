@@ -5,9 +5,10 @@ async function api(o){const r=await(await fetch(API_URL,{method:'POST',body:JSON
 function keluar(){sessionStorage.clear();T=null;D=null;login()}
 async function muat(){if(!D){try{D=JSON.parse(sessionStorage.d||'null')}catch(e){}D?render():$('#app').innerHTML='<main>Memuat data…</main>'}try{D=await api({action:'all'});try{sessionStorage.d=JSON.stringify(D)}catch(e){}render()}catch(x){msg(x.message)}}
 const rows=n=>D.data[n]||[],num=v=>Number(v)||0,json=v=>{try{return JSON.parse(v)||[]}catch(e){return[]}};
-const amd=(p,f)=>rows('Amandemen').filter(a=>a.proyek===p&&a.perubahan===f).sort((a,b)=>a.ke-b.ke).pop();
+const isoTgl=v=>{const m=String(v).trim().match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:v};
+const amd=(p,f)=>{const kol=f==='Nominal'?['nilaiBaru','valasBaru']:['targetBaru'];const a=rows('Amandemen').filter(a=>String(a.proyek).trim()===String(p).trim()&&kol.some(c=>a[c]!==''&&a[c]!=='[]'&&a[c]!==undefined)).sort((a,b)=>a.ke-b.ke);if(!a.length)return;const o={};a.forEach(x=>kol.forEach(c=>{if(x[c]!==''&&x[c]!==undefined)o[c]=c==='targetBaru'?isoTgl(x[c]):x[c]}));return o};
 const kontrak=p=>rows('Kontrak').find(k=>k.proyek===p&&k.jenis==='Konstruksi'&&k.status!=='Terminasi')||{};
-const nilaiIDR=p=>{const a=amd(p,'Nominal'),k=kontrak(p);return num(a?a.nilaiBaru:k.nilai)+json(a?a.valasBaru:k.valas).reduce((s,x)=>s+num(x.v)*num(x.k),0)};
+const nilaiIDR=p=>{const a=amd(p,'Nominal'),k=kontrak(p);return num(a&&a.nilaiBaru!==undefined?a.nilaiBaru:k.nilai)+json(a&&a.valasBaru!==undefined?a.valasBaru:k.valas).reduce((s,x)=>s+num(x.v)*num(x.k),0)};
 const akhir=p=>rows('KurvaS').filter(k=>k.proyek===p&&k.actual!=='').sort((a,b)=>a.periode.localeCompare(b.periode)||a.amandemen-b.amandemen).pop();
 function konstruksi(){let t=0,w=0;rows('Proyek').filter(p=>p.status==='Ongoing').forEach(p=>{const k=akhir(p.nama),n=nilaiIDR(p.nama);if(k&&num(k.plan)&&n){t+=n*k.actual/k.plan*100;w+=n}});return w?t/w:0}
 const layak=kat=>rows('PerizinanPertanahan').filter(r=>r.kategori===kat&&(r.status==='Aktif'||r.status==='Ongoing'||(r.status==='Selesai'&&r.pernahAktif)));
@@ -65,7 +66,7 @@ const opsi=(a,v)=>a.map(o=>`<option ${String(o)===String(v)?'selected':''}>${esc
 const barisValas=(k,x={})=>`<div class="vl" data-k="${k}" style="display:flex;gap:6px;margin:4px 0"><input placeholder="Mata uang" aria-label="Mata uang" value="${esc(x.m)}"><input type="number" step="any" placeholder="Nilai" aria-label="Nilai" value="${esc(x.v)}"><input type="number" step="any" placeholder="Kurs ke IDR" aria-label="Kurs ke IDR" value="${esc(x.k)}"></div>`;
 function tambahValas(b){if(b.parentNode.querySelectorAll('.vl').length<3)b.insertAdjacentHTML('beforebegin',barisValas(b.dataset.k))}
 function sesuaikan(f){const v=n=>f.elements[n]?.value,set=(n,ok)=>{const w=f.querySelector(`[data-w="${n}"]`);if(w)w.hidden=!ok};
-if(page==='Amandemen'){const p=v('perubahan');set('nilaiBaru',p==='Nominal');set('valasBaru',p==='Nominal');set('targetBaru',p==='Waktu/EOT');set('keterangan',p==='Metode')}
+if(page==='Amandemen'){const p=[...f.querySelectorAll('[name=perubahan]:checked')].map(x=>x.value),ada=x=>p.includes(x);set('nilaiBaru',ada('Nominal'));set('valasBaru',ada('Nominal'));set('targetBaru',ada('Waktu/EOT'));set('keterangan',ada('Metode'))}
 if(page==='Tugas')set('frekuensi',v('jenis')==='Berulang')}
 function isiPilihan(f){const p=f.elements.proyek?.value,k=f.elements.kontrak,s=f.elements.periode;
 if(k)k.innerHTML=opsi(rows('Kontrak').filter(x=>x.proyek===p).map(x=>x.nomor),k.value||k.dataset.v);
@@ -74,6 +75,7 @@ function bukaForm(id){const n=page,r=D.data[n].find(x=>x.id===id)||{},d=$('#dlg'
 d.innerHTML='<form>'+D.schema[n].split(',').map(c=>{const[k,t='']=c.split(':'),v=esc(r[k]);let i;if(t==='x')return'';
 if(t==='f')i='<input type="file" name="_f" accept=".pdf,.xls,.xlsx,.doc,.docx,.jpg,.jpeg,.png">';
 else if(t==='v')return`<div data-w="${k}">Mata uang selain IDR${json(r[k]).map(x=>barisValas(k,x)).join('')}<button type="button" data-k="${k}" onclick="tambahValas(this)">+ Mata uang</button></div><br>`;
+else if(t.includes('+'))return`<div data-w="${k}" style="margin-bottom:10px"><b>Perubahan (boleh lebih dari satu)</b>${t.split('+').map(o=>`<label class="cek"><input type="checkbox" name="${k}" value="${o}" ${String(r[k]).includes(o)?'checked':''}> ${o}</label>`).join('')}</div>`;
 else if(t.includes('|'))i=`<select name="${k}">${opsi(t.split('|'),r[k])}</select>`;
 else if(t==='p')i=`<select name="${k}" required>${opsi(rows('Proyek').map(p=>p.nama),r[k])}</select>`;
 else if(t==='k'||t==='s')i=`<select name="${k}" data-v="${v}" required></select>`;
@@ -81,7 +83,7 @@ else i=`<input name="${k}" type="${t==='n'?'number':t==='d'?'date':'text'}" step
 return`<label data-w="${k}">${k==='nilai'&&n==='Kontrak'?'Nilai (IDR)':lbl(k)}${i}</label>`}).join('')+'<button>Simpan</button> <button type="button" onclick="dlg.close()">Batal</button></form>';
 const f0=d.firstChild;f0.onchange=e=>{if(['proyek','jenisPeriode'].includes(e.target.name))isiPilihan(f0);sesuaikan(f0)};isiPilihan(f0);sesuaikan(f0);d.showModal();
 f0.onsubmit=async e=>{e.preventDefault();const row={id:r.id},f=e.target,b=e.submitter;let file;
-for(const el of f.elements){if(el.name==='_f'){const x=el.files[0];if(x){if(x.size>2e7)return msg('Berkas maks 20 MB');file={name:x.name,type:x.type,data:await new Promise(ok=>{const y=new FileReader();y.onload=()=>ok(y.result.split(',')[1]);y.readAsDataURL(x)})}}}else if(el.name)row[el.name]=el.value}
+for(const el of f.elements){if(el.name==='_f'){const x=el.files[0];if(x){if(x.size>2e7)return msg('Berkas maks 20 MB');file={name:x.name,type:x.type,data:await new Promise(ok=>{const y=new FileReader();y.onload=()=>ok(y.result.split(',')[1]);y.readAsDataURL(x)})}}}else if(el.type==='checkbox'&&el.name){row[el.name]=row[el.name]||'';if(el.checked)row[el.name]+=(row[el.name]?', ':'')+el.value}else if(el.name)row[el.name]=el.value}
 for(const w of f.querySelectorAll('[data-k]:is(button)'))row[w.dataset.k]=JSON.stringify([...w.parentNode.querySelectorAll('.vl')].map(l=>{const[m,v,k]=[...l.children].map(i=>i.value);return{m,v,k}}).filter(x=>x.m&&x.v));
 b.disabled=true;b.textContent='Menyimpan…';try{const o=await api({action:'save',sheet:n,row,file});const a=D.data[n],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;d.close();render();if(n==='Tugas')muat()}catch(x){msg(x.message);b.disabled=false;b.textContent='Simpan'}}}
 async function cek(id,v){const t=D.data.Tugas.find(x=>x.id===id),lama=t.selesaiPada;t.selesaiPada=v?today():'';try{await api({action:'save',sheet:'Tugas',row:{id,selesaiPada:t.selesaiPada}});await muat()}catch(x){t.selesaiPada=lama;render();msg(x.message)}}
@@ -149,7 +151,7 @@ const garis=(v,c='')=>`<div class="meter ${c}"><i style="width:${Math.max(0,Math
 function dash(){const py=rows('Proyek'),aktif=py.filter(p=>p.status==='Aktif'||p.status==='Ongoing'),cur=aktif.map(p=>({p:p.nama,k:akhir(p.nama)})).filter(x=>x.k),late=aktif.filter(p=>sehat(dev(p.nama))[1]==='bad').length;
 const ind=indikator(),nko=ind.reduce((t,r)=>t+skor(r)*r.bobot,0),n=s=>ind.filter(r=>status(skor(r))[0]===s).length,sum=k=>+layak(k).reduce((t,r)=>t+num(r.realisasi),0).toFixed(2);
 return`<div class="dash"><div>${kartuDash()}
-<div class="c"><h3>Progres Plan vs Actual</h3><div class="leg"><i></i>Rencana (Plan)<i class="a"></i>Realisasi (Actual)</div><div class="bars">${cur.map(x=>`<div title="${esc(x.p)}: plan ${esc(x.k.plan)}%, actual ${esc(x.k.actual)}%"><span><i style="height:${num(x.k.plan)}%"></i><i style="height:${num(x.k.actual)}%"></i></span><p>${esc(x.p)}</p></div>`).join('')||'<p class="m">Belum ada data progress.</p>'}</div></div></div>
+<div class="c"><h3>Progres Plan vs Actual</h3><div class="leg"><i></i>Rencana (Plan)<i class="a"></i>Realisasi (Actual)</div><div class="bars">${cur.map(x=>`<div class="kol" tabindex="0"><em class="tip">${esc(x.p)}<br>Plan ${esc(x.k.plan)}%<br>Actual ${esc(x.k.actual)}%</em><span><i style="height:${num(x.k.plan)}%"></i><i style="height:${num(x.k.actual)}%"></i></span><p>${esc(x.p)}</p></div>`).join('')||'<p class="m">Belum ada data progress.</p>'}</div></div></div>
 <div>${kartuNKO()}
 <div class="c"><div class="row"><h3>Komposisi Status NKO</h3><a href="#" onclick="buka('Indikator');return false">Rincian →</a></div>${[['Baik',''],['Hati-hati','warn'],['Masalah','bad']].map(([x,c])=>`<div class="row"><b>${x}</b><span class="m">${n(x)} indikator</span></div>${garis(ind.length?n(x)/ind.length*100:0,c)}`).join('')}</div></div></div>`}
 const indikator=()=>{const l=rows('Indikator').map(r=>String(r.periode)).sort().pop();return rows('Indikator').filter(r=>String(r.periode)===l)};

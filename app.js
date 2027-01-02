@@ -266,4 +266,15 @@ b.onclick=async()=>{if(!confirm('Hapus data ini? Berkas lampiran di Drive tidak 
 const aturRiwayat=pengaturan;pengaturan=()=>aturRiwayat()+(R!=='owner'?'':`<div class="c t"><h3>Riwayat Perubahan</h3><button onclick="muatRiwayat(this)">Tampilkan 200 terakhir</button><div id="riwayat"></div></div>`);
 async function muatRiwayat(b){b.disabled=true;try{const l=await api({action:'riwayat'});$('#riwayat').innerHTML='<table><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Bagian</th><th>Data</th></tr>'+l.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')+'</table>'}catch(e){msg(e.message)}b.disabled=false}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Navigasi HP: 4 menu di bawah (Dashboard di tengah) + tombol Menu berisi sisanya
+const LACI=['Tugas','Arsip','Laporan','Pengaturan'];
+function navHP(){const ada=Object.keys(D.data),inp=INPUT.filter(k=>ada.includes(k)),boleh=p=>p==='Tugas'?ada.includes(p):p!=='Arsip'||R!=='atasan';
+const t=(p,label,aktif,ke=p)=>`<button type="button" class="${aktif?'on':''}" ${aktif?'aria-current="page"':''} onclick="buka('${ke}')">${icon(p)}<span>${label}</span></button>`;
+const bar=document.createElement('div');bar.className='bawah';bar.innerHTML=t('Proyek','Proyek',page==='Proyek')+(ada.includes('Indikator')?t('Indikator','Kinerja',page==='Indikator'||page==='PenyerapanAKI'):'<i></i>')+`<button type="button" class="tengah ${page==='Dashboard'?'on':''}" onclick="buka('Dashboard')"><b>${icon('Dashboard')}</b><span>Dashboard</span></button>`+(R==='owner'&&inp.length?t('Input','Input Data',INPUT.includes(page),inp[0]):'<i></i>')+`<button type="button" class="${LACI.includes(page)?'on':''}" aria-haspopup="dialog" onclick="bukaLaci()">${icon('menu')}<span>Menu</span></button>`;$('#app').append(bar);
+const l=document.createElement('dialog');l.id='laci';l.setAttribute('aria-label','Menu lainnya');l.innerHTML=`<div><h3>Menu</h3>${LACI.filter(boleh).map(p=>`<button type="button" class="${p===page?'on':''}" onclick="buka('${p}')">${icon(p)}<span>${nama(p)}</span></button>`).join('')}</div>`;l.onclick=e=>{if(e.target===l)l.close()};$('#app').append(l)}
+function bukaLaci(){$('#laci').showModal()}
+I.menu='M4 6h16M4 12h16M4 18h16';
+const renderHP=render;render=()=>{renderHP();navHP()};
+// Kartu Sesi (Keluar) selalu paling bawah
+const aturSesi=pengaturan;pengaturan=()=>{const h=aturSesi(),m=h.match(/<div class="c"><h3>Sesi<\/h3>[\s\S]*?<\/button><\/div>/);return m?h.replace(m[0],()=>'')+m[0]:h};
 T?muat():login();
